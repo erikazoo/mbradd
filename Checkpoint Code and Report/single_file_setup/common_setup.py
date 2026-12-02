@@ -1,3 +1,23 @@
+"""Common setup shared by all three models.
+
+Cleans the raw CMS file, builds the four features, assigns every record to a
+peer group (with fallback) and computes robust Z-scores within that group.
+All models read these files, so they use the same records, features and
+peer groups, joined on row_id.
+
+Input:  raw 2024 CMS file, parquet or CSV (default: medicare_2024.parquet)
+Output: data/processed/features.parquet  (row_id, keys, 4 features)
+        data/processed/peers_{size}.parquet
+        (row_id, peer_level, peer_id, peer_n, robust Z-score of each feature)
+
+Peer levels (first level whose group has at least `size` records):
+    1: provider type + HCPCS code + place of service
+    2: HCPCS code + place of service
+    3: HCPCS code
+    0: unscored (no group large enough)
+
+Run: python common_setup.py, or call build_common_setup() from master_file.py.
+"""
 import os
 import numpy as np
 import pandas as pd
@@ -10,6 +30,7 @@ LEVELS = {1: ["Rndrng_Prvdr_Type", "HCPCS_Cd", "Place_Of_Srvc"],
 
 
 def load_clean(raw_path, type):
+    """Load the raw file (type: "parquet" or "csv"), remove invalid records and add row_id."""
     print(f"Loading File...".ljust(40), end="\r", flush=True)
 
     if type == "parquet":
@@ -35,6 +56,7 @@ def load_clean(raw_path, type):
 
 
 def add_features(df):
+    """Add the four log-scale features."""
     print(f"Adding Features...".ljust(40), end="\r", flush=True)
 
     df["log_pay"] = np.log(df["Avg_Mdcr_Stdzd_Amt"].clip(lower=1e-6))  # payment level (avoid log(0))
@@ -45,6 +67,7 @@ def add_features(df):
 
 
 def add_groups(df):
+    """Add a group id and group size for each peer level, using all records."""
     print(f"Adding Groups...".ljust(40), end="\r", flush=True)
 
     total = len(LEVELS.items())
@@ -58,6 +81,7 @@ def add_groups(df):
 
 
 def robust_z(df, keys):
+    """Robust Z-score of each feature within the groups defined by keys."""
     med = df.groupby(keys, observed=True)[FEATS].transform("median")  # group median
     dev = (df[FEATS] - med).abs()  # distance from the median
     dev[keys] = df[keys]  # add group columns so we can group the deviations
@@ -68,6 +92,7 @@ def robust_z(df, keys):
 
 
 def make_peers(df, rz_levels, min_size):
+    """Assign each record to the first level with a group of at least min_size."""
     p = df[["row_id"]].copy()
     p["peer_level"] = 0  # 0 = unscored
     p["peer_id"] = -1
@@ -86,7 +111,8 @@ def make_peers(df, rz_levels, min_size):
     return p
 
 
-def build_common_setup(type, raw_path="medicare_2024.parquet", out_dir="data/processed", size=100, ):
+def build_common_setup(type = "parquet", raw_path="medicare_2024.parquet", out_dir="data/processed", size=100 ):
+    """Run all steps and save features.parquet and peers_{size}.parquet."""
     os.makedirs(out_dir, exist_ok=True)
 
     df = add_groups(add_features(load_clean(raw_path, type=type)))
@@ -95,7 +121,7 @@ def build_common_setup(type, raw_path="medicare_2024.parquet", out_dir="data/pro
     df[keep_cols].to_parquet(os.path.join(out_dir, "features.parquet"), index=False)
     rz_levels = {lvl: robust_z(df, keys) for lvl, keys in LEVELS.items()}  # z-scores if every row used this level
     p = make_peers(df, rz_levels, size)
-    p.to_parquet(os.path.join(out_dir, f"peers_{100}.parquet"), index=False)
+    p.to_parquet(os.path.join(out_dir, f"peers_{size}.parquet"), index=False)
     levels = p["peer_level"].value_counts(normalize=True).mul(100).round(2).to_dict()
     #print(f"min size {size}: % of rows per level {levels}")
     print(f"rows: {len(df):,}, files saved to {out_dir}")
