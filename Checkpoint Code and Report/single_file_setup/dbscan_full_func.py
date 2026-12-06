@@ -9,8 +9,8 @@ from sklearn.cluster import DBSCAN
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import RobustScaler
 
-def main():
-    df = pd.read_parquet("../data/features.parquet", engine="pyarrow")
+def main(working_dir="../data/features.parquet"):
+    df = pd.read_parquet(working_dir / "features.parquet", engine="pyarrow")
     df = df.drop(columns='row_id')
     col_group_1 = [
         "HCPCS_Cd",  # 1
@@ -31,7 +31,7 @@ def main():
     min_samples = 10
     eps = 0.9
 
-    output_dir = Path.cwd() / "data"
+    output_dir = working_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
     groups = df.groupby(col_group_1, observed=True, dropna=False)

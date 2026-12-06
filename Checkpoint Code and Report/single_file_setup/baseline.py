@@ -1,18 +1,3 @@
-"""Robust Z-score baseline.
-
-Flags records whose billing is far above their peer group. Used as the
-interpretable reference for Isolation Forest and DBSCAN.
-
-Input:  data/processed/peers_100.parquet (from common_setup.py)
-Output: data/baseline_output.parquet
-        (row_id, method, peer_level, score, flag, risk_tier, reason)
-
-Rule: flag a record if one feature has z > 10, or two or more features
-have z > 3.5. Only values above the peer median count.
-
-Paths are relative to the folder the script is run from (the repository root).
-Run: python baseline.py, or call run_baseline() from master_file.py.
-"""
 import os
 import numpy as np
 import pandas as pd
@@ -24,7 +9,6 @@ RZ_COLS = ["log_pay_rz", "log_benes_rz", "srvcs_per_bene_rz", "markup_rz"]
 def run_baseline(peers_path=Path.cwd() / "data/processed/peers_100.parquet",
                  out_path=Path.cwd() / "data/baseline_output.parquet",
                  one=10, two=3.5):
-    """Score and flag records. one / two: thresholds for one / two+ high features."""
     p = pd.read_parquet(peers_path)
     scored = p["peer_level"] > 0
     high = p[RZ_COLS].clip(lower=0).fillna(0)  # only above peers

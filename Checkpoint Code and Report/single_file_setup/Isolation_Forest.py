@@ -154,9 +154,12 @@ def score_one_level(df_model, level):
         #     )
 
 
-def main():
+def main(input_dir, output_dir):
 
-    input_path = find_input_file()
+    if input_dir is None:
+        input_path = find_input_file()
+    else:
+        input_path = input_dir
     #print("Loading:", input_path)
 
     df = pd.read_parquet(input_path)
@@ -323,6 +326,8 @@ def main():
     #     .head(10)
     #     .to_string(index=False)
     # )
+
+    OUTPUT_CSV = output_dir
 
     print("\nWriting CSV:", OUTPUT_CSV)
 
